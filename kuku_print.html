@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>九九プリント作成ツール</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'BIZ UDPGothic', 'BIZ UDGothic', 'UD デジタル 教科書体 NK-R', 'メイリオ', Meiryo, sans-serif;
+      background: #fff;
+      color: #000;
+    }
+
+    /* ========== 操作パネル ========== */
+    #control-panel {
+      padding: 12px 20px;
+      border-bottom: 1px solid #ddd;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .panel-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    #panel-title {
+      font-size: 18px;
+      font-weight: bold;
+    }
+
+    .panel-label {
+      font-size: 13px;
+      font-weight: bold;
+      white-space: nowrap;
+    }
+
+    .btn {
+      padding: 7px 14px;
+      font-family: inherit;
+      font-size: 13px;
+      cursor: pointer;
+      border: 1.5px solid #000;
+      border-radius: 4px;
+      white-space: nowrap;
+      background: #fff;
+      color: #000;
+    }
+
+    .btn-primary {
+      background: #000;
+      color: #fff;
+    }
+
+    .btn.active {
+      background: #000;
+      color: #fff;
+    }
+
+    /* ========== プリント本体 ========== */
+    #print-body {
+      padding: 20px 24px;
+    }
+
+    /* ヘッダー */
+    .sheet-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+
+    .sheet-title {
+      font-size: 26px;
+      font-weight: bold;
+      letter-spacing: 0.15em;
+      border: 3px solid #000;
+      padding: 6px 16px;
+      display: inline-block;
+      white-space: nowrap;
+    }
+
+    .sheet-fields {
+      display: flex;
+      flex-direction: row;
+      gap: 24px;
+      align-items: flex-end;
+    }
+
+    .field-row {
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+      font-size: 22px;
+    }
+
+    .field-label {
+      font-weight: bold;
+      white-space: nowrap;
+    }
+
+    .field-line {
+      border-bottom: 2px solid #000;
+      width: 200px;
+      height: 32px;
+    }
+
+    .field-line-short {
+      border-bottom: 2px solid #000;
+      width: 50px;
+      height: 32px;
+    }
+
+    /* 問題グリッド */
+    .problem-grid {
+      border-top: 1.5px solid #aaa;
+      border-left: 1.5px solid #aaa;
+      display: grid;
+      grid-auto-flow: column;
+    }
+
+    .problem-cell {
+      border-right: 1.5px solid #aaa;
+      border-bottom: 1.5px solid #aaa;
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .prob-num {
+      color: #888;
+      text-align: right;
+      min-width: 22px;
+      flex-shrink: 0;
+    }
+
+    .prob-formula {
+      white-space: nowrap;
+    }
+
+    .ans-line {
+      border-bottom: 1.5px solid #000;
+      width: 52px;
+      height: 24px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* 答えを表示モード */
+    .ans-text { display: none; }
+    body.show-answers .ans-text { display: inline; }
+
+    /* 答えページ */
+    #answer-page {
+      display: none;
+      padding-top: 24px;
+      border-top: 2px dashed #bbb;
+      margin-top: 24px;
+    }
+
+    body.back-mode #answer-page {
+      display: block;
+    }
+
+    .answer-note {
+      font-size: 13px;
+      color: #777;
+      margin-bottom: 10px;
+    }
+
+    /* ========== 印刷 ========== */
+    @media print {
+      #control-panel { display: none !important; }
+      #print-body { padding: 0; }
+      #answer-page {
+        padding-top: 0;
+        border-top: none;
+        margin-top: 0;
+      }
+    }
+
+    @page { size: A4 portrait; margin: 12mm 14mm; }
+
+    @media print {
+      body.back-mode #problem-page { page-break-after: always; }
+      body.back-mode #answer-page { display: block !important; }
+    }
+  </style>
+  <style id="dynamicStyle"></style>
+</head>
+<body>
+
+<!-- ========== 操作パネル ========== -->
+<div id="control-panel">
+  <div class="panel-row">
+    <span id="panel-title">九九プリント作成ツール</span>
+  </div>
+
+  <div class="panel-row">
+    <button class="btn btn-primary" onclick="generateProblems()">🔀 問題をランダム生成</button>
+    <button class="btn" onclick="window.print()">🖨️ 印刷する</button>
+    <button class="btn" id="btn-showans" onclick="toggleAnswerMode()">👁️ 答えを表示</button>
+    <button class="btn" id="btn-back" onclick="toggleBackMode()">📄 裏面に答えを印刷</button>
+    <button class="btn active" id="btn-dup" onclick="toggleDupMode()">🔁 重複あり</button>
+  </div>
+
+  <div class="panel-row">
+    <span class="panel-label">問題数：</span>
+    <button class="btn btn-count" data-n="10" onclick="setCount(10)">10問</button>
+    <button class="btn btn-count" data-n="15" onclick="setCount(15)">15問</button>
+    <button class="btn btn-count" data-n="20" onclick="setCount(20)">20問</button>
+    <button class="btn btn-count" data-n="25" onclick="setCount(25)">25問</button>
+    <button class="btn btn-count active" data-n="30" onclick="setCount(30)">30問</button>
+    <button class="btn btn-count" data-n="50" onclick="setCount(50)">50問</button>
+  </div>
+
+  <div class="panel-row">
+    <span class="panel-label">出題範囲：</span>
+    <button class="btn btn-dan active" id="btn-alldans" onclick="selectAllDans()">全段</button>
+    <button class="btn btn-dan" id="btn-nodans" onclick="clearAllDans()">全解除</button>
+    <button class="btn btn-dan active" data-dan="1" onclick="toggleDan(1)">1の段</button>
+    <button class="btn btn-dan active" data-dan="2" onclick="toggleDan(2)">2の段</button>
+    <button class="btn btn-dan active" data-dan="3" onclick="toggleDan(3)">3の段</button>
+    <button class="btn btn-dan active" data-dan="4" onclick="toggleDan(4)">4の段</button>
+    <button class="btn btn-dan active" data-dan="5" onclick="toggleDan(5)">5の段</button>
+    <button class="btn btn-dan active" data-dan="6" onclick="toggleDan(6)">6の段</button>
+    <button class="btn btn-dan active" data-dan="7" onclick="toggleDan(7)">7の段</button>
+    <button class="btn btn-dan active" data-dan="8" onclick="toggleDan(8)">8の段</button>
+    <button class="btn btn-dan active" data-dan="9" onclick="toggleDan(9)">9の段</button>
+  </div>
+</div>
+
+<!-- ========== プリント本体 ========== -->
+<div id="print-body">
+
+  <!-- 問題ページ -->
+  <div id="problem-page">
+    <div class="sheet-header">
+      <div class="sheet-title">九九プリント</div>
+      <div class="sheet-fields">
+        <div class="field-row">
+          <span class="field-label">日付</span>
+          <div class="field-line-short"></div>
+          <span>月</span>
+          <div class="field-line-short"></div>
+          <span>日</span>
+        </div>
+        <div class="field-row">
+          <span class="field-label">名前</span>
+          <div class="field-line"></div>
+        </div>
+      </div>
+    </div>
+    <div id="problem-grid" class="problem-grid"></div>
+  </div>
+
+  <!-- 答えページ（裏面印刷モード時のみ表示） -->
+  <div id="answer-page">
+    <div class="sheet-header">
+      <div class="sheet-title" style="font-size:22px">答え合わせ</div>
+    </div>
+    <p class="answer-note">※ 問題の答えです</p>
+    <div id="answer-grid" class="problem-grid"></div>
+  </div>
+
+</div>
+
+<script>
+  const LAYOUT = {
+    10: { rows: 5,  cols: 2, fontSize: 22, numSize: 14, gridHeight: 440, printOffset: '100pt' },
+    15: { rows: 5,  cols: 3, fontSize: 22, numSize: 14, gridHeight: 440, printOffset: '100pt' },
+    20: { rows: 7,  cols: 3, fontSize: 20, numSize: 13, gridHeight: 560, printOffset: '90pt'  },
+    25: { rows: 9,  cols: 3, fontSize: 19, numSize: 12, gridHeight: 600, printOffset: '90pt'  },
+    30: { rows: 10, cols: 3, fontSize: 18, numSize: 12, gridHeight: 620, printOffset: '90pt'  },
+    50: { rows: 18, cols: 3, fontSize: 15, numSize: 11, gridHeight: 680, printOffset: '80pt'  },
+  };
+
+  let currentCount = 30;
+  let currentProblems = [];
+  let selectedDans = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  let allowDuplicates = true;
+
+  function shuffle(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  function buildPool() {
+    const list = [];
+    [...selectedDans].sort((a, b) => a - b).forEach(dan => {
+      for (let j = 1; j <= 9; j++) list.push([dan, j]);
+    });
+    return list;
+  }
+
+  function generateProblems() {
+    const pool = buildPool();
+    if (pool.length === 0) { currentProblems = []; renderAll(); return; }
+    let result;
+    if (allowDuplicates) {
+      // 重複あり: プール不足分は複数周シャッフルで補充
+      result = [];
+      while (result.length < currentCount) result = result.concat(shuffle(pool));
+      result = result.slice(0, currentCount);
+    } else {
+      // 重複なし: プールサイズ上限
+      result = shuffle(pool).slice(0, Math.min(currentCount, pool.length));
+    }
+    currentProblems = result;
+    renderAll();
+  }
+
+  function getLayout() {
+    if (currentCount <= 10) return LAYOUT[10];
+    if (currentCount <= 15) return LAYOUT[15];
+    if (currentCount <= 20) return LAYOUT[20];
+    if (currentCount <= 25) return LAYOUT[25];
+    if (currentCount <= 30) return LAYOUT[30];
+    return LAYOUT[50];
+  }
+
+  function renderAll() {
+    const layout = getLayout();
+    const count = currentProblems.length;
+    const cols = layout.cols;
+    const rows = Math.ceil(count / cols) || 1;
+    const cellH = Math.round(layout.gridHeight / layout.rows);
+    const screenH = rows * cellH;
+
+    renderGridEl(document.getElementById('problem-grid'), layout, rows, screenH, false);
+    renderGridEl(document.getElementById('answer-grid'), layout, rows, screenH, true);
+
+    const printFS = layout.fontSize - 1;
+    const printNumFS = layout.numSize - 1;
+    const printH = `calc(297mm - 24mm - ${layout.printOffset})`;
+    document.getElementById('dynamicStyle').textContent = `
+      @media print {
+        .problem-grid {
+          height: ${printH} !important;
+          font-size: ${printFS}px !important;
+          grid-template-columns: repeat(${cols}, 1fr) !important;
+          grid-template-rows: repeat(${rows}, 1fr) !important;
+          grid-auto-flow: column !important;
+        }
+        .prob-num { font-size: ${printNumFS}px !important; }
+      }
+    `;
+  }
+
+  function renderGridEl(grid, layout, rows, screenH, alwaysShowAns) {
+    const cols = layout.cols;
+    grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+    grid.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
+    grid.style.gridAutoFlow = 'column';
+    grid.style.height = screenH + 'px';
+    grid.style.fontSize = layout.fontSize + 'px';
+
+    grid.innerHTML = '';
+
+    currentProblems.forEach((pair, idx) => {
+      const [a, b] = pair;
+
+      const cell = document.createElement('div');
+      cell.className = 'problem-cell';
+
+      const num = document.createElement('span');
+      num.className = 'prob-num';
+      num.style.fontSize = layout.numSize + 'px';
+      num.textContent = String(idx + 1);
+
+      const formula = document.createElement('span');
+      formula.className = 'prob-formula';
+      formula.textContent = `${a}×${b}＝`;
+
+      const ansLine = document.createElement('div');
+      ansLine.className = 'ans-line';
+
+      const ansText = document.createElement('span');
+      ansText.textContent = String(a * b);
+      if (!alwaysShowAns) ansText.className = 'ans-text';
+      ansLine.appendChild(ansText);
+
+      cell.appendChild(num);
+      cell.appendChild(formula);
+      cell.appendChild(ansLine);
+      grid.appendChild(cell);
+    });
+  }
+
+  /* ---------- 問題数 ---------- */
+  function setCount(n) {
+    currentCount = n;
+    document.querySelectorAll('.btn-count').forEach(btn => {
+      btn.classList.toggle('active', Number(btn.dataset.n) === n);
+    });
+    generateProblems();
+  }
+
+  /* ---------- 出題範囲 ---------- */
+  function toggleDan(dan) {
+    if (selectedDans.has(dan)) selectedDans.delete(dan);
+    else selectedDans.add(dan);
+    syncDanButtons();
+    generateProblems();
+  }
+
+  function selectAllDans() {
+    selectedDans = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    syncDanButtons();
+    generateProblems();
+  }
+
+  function clearAllDans() {
+    selectedDans = new Set();
+    syncDanButtons();
+    generateProblems();
+  }
+
+  function syncDanButtons() {
+    document.querySelectorAll('.btn-dan[data-dan]').forEach(btn => {
+      btn.classList.toggle('active', selectedDans.has(Number(btn.dataset.dan)));
+    });
+    document.getElementById('btn-alldans').classList.toggle('active', selectedDans.size === 9);
+    document.getElementById('btn-nodans').classList.toggle('active', selectedDans.size === 0);
+  }
+
+  /* ---------- 重複モード ---------- */
+  function toggleDupMode() {
+    allowDuplicates = !allowDuplicates;
+    const btn = document.getElementById('btn-dup');
+    btn.textContent = allowDuplicates ? '🔁 重複あり' : '🚫 重複なし';
+    btn.classList.toggle('active', allowDuplicates);
+    generateProblems();
+  }
+
+  /* ---------- 答え表示モード ---------- */
+  function toggleAnswerMode() {
+    const on = document.body.classList.toggle('show-answers');
+    const btn = document.getElementById('btn-showans');
+    btn.textContent = on ? '🙈 答えを隠す' : '👁️ 答えを表示';
+    btn.classList.toggle('active', on);
+  }
+
+  /* ---------- 裏面印刷モード ---------- */
+  function toggleBackMode() {
+    const on = document.body.classList.toggle('back-mode');
+    const btn = document.getElementById('btn-back');
+    btn.textContent = on ? '📄 裏面印刷：オン' : '📄 裏面に答えを印刷';
+    btn.classList.toggle('active', on);
+  }
+
+  /* ---------- 初期表示 ---------- */
+  generateProblems();
+</script>
+</body>
+</html>
